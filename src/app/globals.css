@@ -1,0 +1,227 @@
+@import "tailwindcss";
+
+:root {
+  --dg-navy: #0b1628;
+  --dg-navy-soft: #16243d;
+  --dg-ivory: #f8f7f4;
+  --dg-paper: #ffffff;
+  --dg-rule: #e2dfd7;
+  --dg-rule-strong: #c9c4b8;
+  --dg-ink: #0f172a;
+  --dg-muted: #475569;
+  --dg-emerald: #047857;
+  --dg-emerald-bg: #ecfdf5;
+  --dg-amber: #b45309;
+  --dg-amber-bg: #fffbeb;
+  --dg-burgundy: #9f1239;
+  --dg-burgundy-bg: #fff1f2;
+}
+
+@theme inline {
+  --color-background: var(--dg-ivory);
+  --color-foreground: var(--dg-ink);
+  --font-sans: var(--font-inter), "Inter", system-ui, sans-serif;
+  --font-serif: var(--font-lora), "Lora", Georgia, serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--dg-ivory);
+  color: var(--dg-ink);
+  font-family: var(--font-inter), "Inter", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+::selection {
+  background-color: #0b1628;
+  color: #f8f7f4;
+}
+
+input,
+textarea,
+select {
+  caret-color: #0b1628;
+}
+
+:focus-visible {
+  outline: 2px solid #0b1628;
+  outline-offset: 2px;
+}
+
+header :focus-visible {
+  outline-color: #f59e0b;
+}
+
+/* Custom hairline scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--dg-ivory);
+}
+::-webkit-scrollbar-thumb {
+  background: #c9c4b8;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #9c9586;
+}
+
+.dg-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.dg-control-nowrap {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.dg-card {
+  background: var(--dg-paper);
+  border: 1px solid var(--dg-rule);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(11, 22, 40, 0.04);
+}
+
+.dg-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background-color: var(--dg-navy);
+  color: #ffffff;
+  border: 1px solid var(--dg-navy);
+  border-radius: 6px;
+  padding: 0.625rem 1.125rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 150ms ease, transform 120ms ease, border-color 150ms ease;
+}
+
+.dg-btn-primary:hover:not(:disabled) {
+  background-color: #16243d;
+}
+
+.dg-btn-primary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.dg-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.dg-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background-color: #ffffff;
+  color: var(--dg-ink);
+  border: 1px solid var(--dg-rule-strong);
+  border-radius: 6px;
+  padding: 0.55rem 0.95rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
+}
+
+.dg-btn-secondary:hover:not(:disabled) {
+  background-color: #f3f1ec;
+  border-color: #9e9788;
+}
+
+.dg-btn-secondary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.dg-btn-secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.dg-input {
+  width: 100%;
+  background-color: #ffffff;
+  color: var(--dg-ink);
+  border: 1px solid var(--dg-rule-strong);
+  border-radius: 6px;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.dg-input::placeholder {
+  color: #64748b;
+}
+
+.dg-input:focus {
+  outline: none;
+  border-color: var(--dg-navy);
+  box-shadow: 0 0 0 2px rgba(11, 22, 40, 0.12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@keyframes dg-pulse-subtle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.dg-running-dot {
+  animation: dg-pulse-subtle 1.2s ease-in-out infinite;
+}
+
+/* A4 Deal Memo print rules */
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .dg-card {
+    box-shadow: none !important;
+    border-color: #cbd5e1 !important;
+  }
+}
