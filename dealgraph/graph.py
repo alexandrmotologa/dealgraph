@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import threading
 import time
+from collections import deque
 from collections.abc import Callable
 from typing import Any, TypedDict
 
@@ -332,11 +334,43 @@ def build_deal_graph(
 
 
 class DealEngine:
-    """Wrapper executing evaluate and resume transitions with serverless-safe fallback."""
+    """Wrapper executing evaluate and resume transitions with bounded checkpoint memory."""
+
+    MAX_CHECKPOINT_THREADS = 200
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self.checkpointer = MemorySaver()
+        self._thread_order: deque[str] = deque()
+        self._cp_lock = threading.Lock()
+
+    def _delete_thread(self, thread_id: str) -> None:
+        if hasattr(self.checkpointer, "delete_thread"):
+            self.checkpointer.delete_thread(thread_id)
+            return
+        storage = getattr(self.checkpointer, "storage", None)
+        if isinstance(storage, dict):
+            storage.pop(thread_id, None)
+        writes = getattr(self.checkpointer, "writes", None)
+        if isinstance(writes, dict):
+            stale_keys = [k for k in writes if isinstance(k, tuple) and k and k[0] == thread_id]
+            for k in stale_keys:
+                writes.pop(k, None)
+
+    def _track_thread(self, thread_id: str) -> None:
+        with self._cp_lock:
+            if thread_id in self._thread_order:
+                self._thread_order.remove(thread_id)
+            self._thread_order.append(thread_id)
+            while len(self._thread_order) > self.MAX_CHECKPOINT_THREADS:
+                evicted = self._thread_order.popleft()
+                self._delete_thread(evicted)
+
+    def _release_thread(self, thread_id: str) -> None:
+        with self._cp_lock:
+            if thread_id in self._thread_order:
+                self._thread_order.remove(thread_id)
+            self._delete_thread(thread_id)
 
     def evaluate(
         self,
@@ -364,6 +398,7 @@ class DealEngine:
 
         # If paused at interrupt(), pre-build a preview reply for the recommended option
         if result.get("status") == "awaiting_vp_approval":
+            self._track_thread(deal_id)
             asks = ParsedAsk.model_validate(result["parsed_asks"])
             econ = EconomicsSnapshot.model_validate(result["economics"])
             offers = [CounterOffer.model_validate(o) for o in result["counter_offers"]]
@@ -382,6 +417,8 @@ class DealEngine:
             result["reply_source"] = "deterministic"
             result["profit_preserved_cents"] = 0
         else:
+            # Release completed auto-approved threads immediately to keep memory bounded
+            self._release_thread(deal_id)
             result["profit_preserved_cents"] = 0
 
         return dict(result)
@@ -406,8 +443,11 @@ class DealEngine:
         snapshot = graph.get_state(config)
 
         if snapshot and snapshot.next:
-            resumed = graph.invoke(Command(resume=decision.model_dump()), config=config)
-            return dict(resumed)
+            try:
+                resumed = graph.invoke(Command(resume=decision.model_dump()), config=config)
+                return dict(resumed)
+            finally:
+                self._release_thread(deal_id)
 
         # Stateless serverless fallback (e.g. cold Lambda on Vercel after evaluation).
         status: DealStatus

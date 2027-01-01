@@ -8,9 +8,24 @@ from .models import (
     Currency,
     EconomicsSnapshot,
     GateTrigger,
+    GiveGetRule,
     ParsedAsk,
     WorkspaceRules,
 )
+
+
+def _find_active_rule(
+    rules: WorkspaceRules,
+    rule_id: str,
+    trigger_type: str,
+) -> GiveGetRule | None:
+    for item in rules.give_get_rules:
+        if item.enabled and item.rule_id == rule_id:
+            return item
+    for item in rules.give_get_rules:
+        if item.enabled and item.trigger_type == trigger_type:
+            return item
+    return None
 
 
 def evaluate_policy_gate(
@@ -102,9 +117,12 @@ def generate_give_get_offers(
     raw_profit = buyer_economics.effective_profit_cents
 
     # Option A: Margin-Protective (Recommended)
-    # Cap discount at auto-approve max (or smaller of ask and 5%), cap terms at Net-30.
-    opt_a_target_discount = min(asks.discount_bps, rules.max_discount_auto_bps)
-    opt_a_terms = min(asks.payment_terms_days, max(rules.baseline_net_days, 30))
+    # Honor active payment_terms rule (e.g. net90-milestones) when configured.
+    rule_a = _find_active_rule(rules, "net90-milestones", "payment_terms")
+    opt_a_cap = min(rules.max_discount_auto_bps, rule_a.max_discount_bps) if rule_a else rules.max_discount_auto_bps
+    opt_a_target_discount = min(asks.discount_bps, opt_a_cap)
+    opt_a_max_days = rule_a.target_payment_days if rule_a else max(rules.baseline_net_days, 30)
+    opt_a_terms = min(asks.payment_terms_days, opt_a_max_days)
     opt_a_discount = find_max_discount_for_floor(
         currency=currency,
         list_price_cents=list_price_cents,
@@ -146,7 +164,9 @@ def generate_give_get_offers(
             else f"{format_bps(opt_a_discount)} concession ({format_money_plain(opt_a_econ.discount_amount_cents, currency)})"
         ),
         get_summary=(
-            f"Milestone billing (50/50) capped at Net-{opt_a_terms}, standard SLA"
+            rule_a.get_summary
+            if rule_a
+            else f"Milestone billing (50/50) capped at Net-{opt_a_terms}, standard SLA"
         ),
         conditions=opt_a_conditions,
         discount_bps=opt_a_discount,
@@ -160,11 +180,13 @@ def generate_give_get_offers(
     )
 
     # Option B: Balanced Give-Get
-    # Up to 10% (or buyer ask if lower), strictly tied to upfront annual + multi-year + logo right.
-    opt_b_cap = min(max(asks.discount_bps, 0), 1000)
+    # Honor active discount-prepay rule from workspace playbook when configured.
+    rule_b = _find_active_rule(rules, "discount-prepay", "discount")
+    rule_b_max_disc = rule_b.max_discount_bps if rule_b else 1000
+    opt_b_cap = min(max(asks.discount_bps, 0), rule_b_max_disc)
     if asks.discount_bps == 0 and (asks.payment_terms_days > rules.max_net_days_auto or asks.scope_additions):
-        opt_b_cap = min(750, rules.max_discount_auto_bps + 250)
-    opt_b_terms = 0
+        opt_b_cap = min(rule_b_max_disc, max(rules.max_discount_auto_bps, 250) + 250)
+    opt_b_terms = rule_b.target_payment_days if rule_b else 0
     opt_b_discount = find_max_discount_for_floor(
         currency=currency,
         list_price_cents=list_price_cents,
@@ -188,12 +210,15 @@ def generate_give_get_offers(
         scope_addon_cost_cents=0,
         reference_payment_days=ref_days,
     )
-    opt_b_term = max(24, asks.term_months)
+    opt_b_term = max(24 if (rule_b is None or rule_b.requires_multi_year) else 12, asks.term_months)
+    opt_b_logo = rule_b.requires_logo_rights if rule_b else True
     opt_b_conditions = [
-        "100% upfront annual payment upon signature (Net-0)",
+        f"Payment schedule aligned to Net-{opt_b_terms}"
+        + (" (100% upfront annual)" if opt_b_terms == 0 else ""),
         f"{opt_b_term}-month minimum contract commitment",
-        "Logo usage and brief customer case study within 90 days",
     ]
+    if opt_b_logo:
+        opt_b_conditions.append("Logo usage and brief customer case study within 90 days")
     if asks.scope_additions:
         opt_b_conditions.append("Core scope locked; custom integrations scoped separately")
 
@@ -207,20 +232,25 @@ def generate_give_get_offers(
             if opt_b_discount > 0
             else "Priority onboarding slot and locked renewal rate"
         ),
-        get_summary=f"100% upfront annual payment, {opt_b_term}-month term, logo & case study",
+        get_summary=(
+            rule_b.get_summary
+            if rule_b
+            else f"100% upfront annual payment, {opt_b_term}-month term, logo & case study"
+        ),
         conditions=opt_b_conditions,
         discount_bps=opt_b_discount,
         payment_terms_days=opt_b_terms,
         term_months=opt_b_term,
         scope_addon_cost_cents=0,
-        includes_logo_rights=True,
+        includes_logo_rights=opt_b_logo,
         economics=opt_b_econ,
         profit_preserved_cents=opt_b_econ.effective_profit_cents - raw_profit,
         passes_floor=not opt_b_econ.below_floor,
     )
 
     # Option C: Scope-Adjusted
-    # Match buyer's budget cap by removing Phase-2/unpriced scope rather than cutting unit rates.
+    # Honor active scope-swap rule from workspace playbook when configured.
+    rule_c = _find_active_rule(rules, "scope-swap", "scope_addition")
     target_net_cents = buyer_economics.net_price_cents
     target_reduction_cents = max(0, list_price_cents - target_net_cents)
     opt_c_discount = min(asks.discount_bps, 2000)
@@ -238,7 +268,7 @@ def generate_give_get_offers(
         direct_cost_cents - min_required_cost_reduction,
     )
     adjusted_list_price = max(adjusted_direct_cost + 100, list_price_cents - target_reduction_cents)
-    opt_c_terms = rules.baseline_net_days
+    opt_c_terms = rule_c.target_payment_days if rule_c else rules.baseline_net_days
     opt_c_econ = compute_economics(
         currency=currency,
         list_price_cents=adjusted_list_price,
@@ -278,7 +308,9 @@ def generate_give_get_offers(
             f"Match {format_money_plain(adjusted_list_price, currency)} budget cap with zero unit-rate cut"
         ),
         get_summary=(
-            f"Defer Phase-2 scope to keep unit margin at {format_bps(opt_c_econ.effective_margin_bps)}"
+            rule_c.get_summary
+            if rule_c
+            else f"Defer Phase-2 scope to keep unit margin at {format_bps(opt_c_econ.effective_margin_bps)}"
         ),
         conditions=opt_c_conditions,
         discount_bps=0 if target_reduction_cents > 0 else opt_c_discount,

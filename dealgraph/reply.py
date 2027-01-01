@@ -90,12 +90,27 @@ def build_deterministic_reply(
     )
     note_line = f"\nApproval guidance: {approval_note}" if approval_note else ""
 
+    ask_parts: list[str] = []
+    if asks.discount_bps > 0:
+        ask_parts.append(f"a {format_bps(asks.discount_bps)} rate reduction")
+    if asks.payment_terms_days > buyer_economics.baseline_net_days:
+        ask_parts.append(f"Net-{asks.payment_terms_days} payment terms")
+    if asks.scope_additions:
+        ask_parts.append("additional unpriced scope items")
+    if asks.custom_sla_requested:
+        ask_parts.append("non-standard SLA commitments")
+    if not ask_parts:
+        ask_phrase = "revising our standard commercial terms"
+    elif len(ask_parts) == 1:
+        ask_phrase = f"granting {ask_parts[0]}"
+    else:
+        ask_phrase = f"combining {', '.join(ask_parts[:-1])} with {ask_parts[-1]}"
+
     body = (
         f"Hello {client_name} team,\n\n"
         f"Thank you for your candid feedback on {title_label}. We want to help close this "
         "smoothly while keeping our delivery commitments and team allocation intact.\n\n"
-        f"Rather than combining a {format_bps(asks.discount_bps)} rate reduction with "
-        f"Net-{asks.payment_terms_days} payment terms, here is the balanced path we can commit to "
+        f"Rather than {ask_phrase}, here is the balanced path we can commit to "
         f"({chosen.label} - {chosen.tier}):\n\n"
         f"- Investment: {format_money_plain(chosen.economics.net_price_cents, cur)}\n"
         f"- Our give: {chosen.give_summary}\n"

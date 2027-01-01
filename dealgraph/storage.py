@@ -158,6 +158,7 @@ class DealStore:
                         approval_note TEXT,
                         reply_subject TEXT,
                         draft_reply TEXT,
+                        reply_source TEXT NOT NULL DEFAULT 'deterministic',
                         profit_preserved_cents INTEGER NOT NULL DEFAULT 0,
                         trace_json TEXT NOT NULL,
                         created_at TEXT NOT NULL,
@@ -179,6 +180,13 @@ class DealStore:
                     """
                 )
                 conn.commit()
+                # Ensure older local SQLite files receive the additive reply_source column
+                cols = {r[1] for r in conn.execute("PRAGMA table_info(dealgraph_deals)").fetchall()}
+                if "reply_source" not in cols:
+                    conn.execute(
+                        "ALTER TABLE dealgraph_deals ADD COLUMN reply_source TEXT NOT NULL DEFAULT 'deterministic'"
+                    )
+                    conn.commit()
                 self._sqlite_ready = True
             finally:
                 conn.close()
@@ -429,6 +437,7 @@ class DealStore:
             "approval_note": deal.approval_note,
             "reply_subject": deal.reply_subject,
             "draft_reply": deal.draft_reply,
+            "reply_source": deal.reply_source,
             "profit_preserved_cents": deal.profit_preserved_cents,
             "trace_json": [s.model_dump() for s in deal.trace],
             "created_at": deal.created_at,
@@ -460,9 +469,9 @@ class DealStore:
                         baseline_net_days, cost_of_capital_bps, buyer_message,
                         parsed_asks, economics_json, counter_offers, gate_triggers,
                         status, selected_option, approver_name, approval_note,
-                        reply_subject, draft_reply, profit_preserved_cents,
+                        reply_subject, draft_reply, reply_source, profit_preserved_cents,
                         trace_json, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(deal_id) DO UPDATE SET
                         status = excluded.status,
                         selected_option = excluded.selected_option,
@@ -470,6 +479,7 @@ class DealStore:
                         approval_note = excluded.approval_note,
                         reply_subject = excluded.reply_subject,
                         draft_reply = excluded.draft_reply,
+                        reply_source = excluded.reply_source,
                         profit_preserved_cents = excluded.profit_preserved_cents,
                         trace_json = excluded.trace_json,
                         updated_at = excluded.updated_at
@@ -496,6 +506,7 @@ class DealStore:
                         deal.approval_note,
                         deal.reply_subject,
                         deal.draft_reply,
+                        deal.reply_source,
                         deal.profit_preserved_cents,
                         json.dumps(payload["trace_json"]),
                         deal.created_at,
@@ -574,19 +585,24 @@ class DealStore:
                     f"{self.settings.supabase_url}/rest/v1/dealgraph_deals",
                     params={
                         "workspace_id": f"eq.{workspace_id}",
-                        "select": "status,profit_preserved_cents",
-                        "limit": "500",
+                        "select": "status,currency,profit_preserved_cents",
+                        "limit": "1000",
                     },
                     headers=self._sb_headers(workspace_id=workspace_id),
                 )
                 summary_rows = summary_resp.json() if summary_resp.status_code == 200 else []
 
             counts: dict[str, int] = {}
+            by_currency: dict[str, int] = {}
             total_preserved = 0
             for sr in summary_rows:
                 st = str(sr.get("status") or "")
+                cur = str(sr.get("currency") or "EUR")
+                saved_cents = int(sr.get("profit_preserved_cents") or 0)
                 counts[st] = counts.get(st, 0) + 1
-                total_preserved += int(sr.get("profit_preserved_cents") or 0)
+                total_preserved += saved_cents
+                if saved_cents != 0:
+                    by_currency[cur] = by_currency.get(cur, 0) + saved_cents
 
             return DealListResponse(
                 items=[_row_to_deal(r) for r in rows],
@@ -594,6 +610,7 @@ class DealStore:
                 limit=safe_limit,
                 offset=safe_offset,
                 total_profit_preserved_cents=total_preserved,
+                profit_preserved_by_currency=by_currency,
                 counts_by_status=counts,
             )
 
@@ -627,12 +644,23 @@ class DealStore:
                 counts[str(ar["status"])] = int(ar["c"])
                 total_preserved += int(ar["saved"] or 0)
 
+            cur_rows = conn.execute(
+                "SELECT currency, SUM(profit_preserved_cents) AS saved FROM dealgraph_deals WHERE workspace_id = ? GROUP BY currency",
+                (workspace_id,),
+            ).fetchall()
+            by_currency = {
+                str(cr["currency"]): int(cr["saved"] or 0)
+                for cr in cur_rows
+                if int(cr["saved"] or 0) != 0
+            }
+
             return DealListResponse(
                 items=[_row_to_deal(dict(r)) for r in rows],
                 total=total,
                 limit=safe_limit,
                 offset=safe_offset,
                 total_profit_preserved_cents=total_preserved,
+                profit_preserved_by_currency=by_currency,
                 counts_by_status=counts,
             )
         finally:

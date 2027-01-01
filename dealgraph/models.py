@@ -245,6 +245,7 @@ class DealListResponse(BaseModel):
     limit: int
     offset: int
     total_profit_preserved_cents: int
+    profit_preserved_by_currency: dict[str, int] = Field(default_factory=dict)
     counts_by_status: dict[str, int]
 
 

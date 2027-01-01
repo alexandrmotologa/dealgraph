@@ -83,9 +83,21 @@ def test_hitl_vp_gate_pause_resume_and_ledger(tmp_path: Path):
     assert listing.status_code == 200
     assert listing.json()["total"] == 1
     assert listing.json()["total_profit_preserved_cents"] == decided["profit_preserved_cents"]
+    assert listing.json()["profit_preserved_by_currency"]["EUR"] == decided["profit_preserved_cents"]
+
+    # Re-deciding a finalized deal must return 409 Conflict
+    dup_dec = client.post(
+        f"/api/deals/{deal_id}/decision",
+        json={
+            "action": "reject",
+            "approver_name": "Late Reviewer",
+        },
+    )
+    assert dup_dec.status_code == 409
 
     csv_res = client.get("/api/deals/export.csv")
     assert csv_res.status_code == 200
+    assert csv_res.headers.get("X-Export-Truncated") == "false"
     assert "Nordwerk Logistics GmbH" in csv_res.text
 
     memo_res = client.get(f"/api/deals/{deal_id}/memo")

@@ -80,3 +80,82 @@ def test_csv_formula_sanitization():
     assert sanitize_csv_cell("@evil") == "'@evil"
     assert sanitize_csv_cell("-10%") == "'-10%"
     assert sanitize_csv_cell("Nordwerk GmbH") == "Nordwerk GmbH"
+
+
+def test_parser_ignores_non_payment_in_x_days():
+    parsed = parse_buyer_message(
+        "We hope to go live in 30 days once procurement finishes review.",
+        baseline_net_days=15,
+    )
+    assert parsed.payment_terms_days == 15
+
+
+def test_playbook_honors_custom_give_get_rules():
+    rules = default_rules("custom")
+    for r in rules.give_get_rules:
+        if r.rule_id == "discount-prepay":
+            r.max_discount_bps = 600
+            r.get_summary = "Custom 36-month prepay commitment"
+    sc = SCENARIO_PRESETS[0]
+    asks = parse_buyer_message(sc.buyer_message, list_price_cents=sc.list_price_cents)
+    econ = compute_economics(
+        currency=sc.currency,
+        list_price_cents=sc.list_price_cents,
+        direct_cost_cents=sc.direct_cost_cents,
+        discount_bps=asks.discount_bps,
+        payment_terms_days=asks.payment_terms_days,
+        baseline_net_days=rules.baseline_net_days,
+        annual_cost_of_capital_bps=rules.cost_of_capital_bps,
+        floor_margin_bps=rules.floor_margin_bps,
+        scope_addon_cost_cents=asks.scope_addon_cost_cents,
+    )
+    offers = generate_give_get_offers(
+        currency=sc.currency,
+        list_price_cents=sc.list_price_cents,
+        direct_cost_cents=sc.direct_cost_cents,
+        asks=asks,
+        buyer_economics=econ,
+        rules=rules,
+    )
+    opt_b = offers[1]
+    assert opt_b.discount_bps <= 600
+    assert opt_b.get_summary == "Custom 36-month prepay commitment"
+
+
+def test_zero_discount_reply_avoids_zero_percent_phrasing():
+    from dealgraph.reply import build_deterministic_reply
+
+    rules = default_rules("default")
+    sc = SCENARIO_PRESETS[1]
+    asks = parse_buyer_message(sc.buyer_message, list_price_cents=sc.list_price_cents)
+    econ = compute_economics(
+        currency=sc.currency,
+        list_price_cents=sc.list_price_cents,
+        direct_cost_cents=sc.direct_cost_cents,
+        discount_bps=asks.discount_bps,
+        payment_terms_days=asks.payment_terms_days,
+        baseline_net_days=rules.baseline_net_days,
+        annual_cost_of_capital_bps=rules.cost_of_capital_bps,
+        floor_margin_bps=rules.floor_margin_bps,
+        scope_addon_cost_cents=asks.scope_addon_cost_cents,
+    )
+    offers = generate_give_get_offers(
+        currency=sc.currency,
+        list_price_cents=sc.list_price_cents,
+        direct_cost_cents=sc.direct_cost_cents,
+        asks=asks,
+        buyer_economics=econ,
+        rules=rules,
+    )
+    _subject, body = build_deterministic_reply(
+        client_name=sc.client_name,
+        deal_title=sc.deal_title,
+        sender_name="Desk",
+        status="awaiting_vp_approval",
+        buyer_economics=econ,
+        asks=asks,
+        selected_offer=offers[0],
+        counter_offers=offers,
+    )
+    assert "0.0% rate reduction" not in body
+

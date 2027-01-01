@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import secrets
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
-from queue import Empty, Queue
 from threading import Thread
 from typing import Any
 
@@ -257,7 +257,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> StreamingResponse:
         rules = store.get_rules(workspace_id)
         deal_id = _new_deal_id()
-        queue: Queue[dict[str, Any] | None] = Queue()
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
+
+        def emit_threadsafe(event: dict[str, Any] | None) -> None:
+            loop.call_soon_threadsafe(queue.put_nowait, event)
 
         def worker() -> None:
             try:
@@ -266,7 +270,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     workspace_id=workspace_id,
                     request=payload,
                     rules=rules,
-                    event_hook=queue.put,
+                    event_hook=emit_threadsafe,
                 )
                 record = _persist_evaluated_deal(
                     deal_id=deal_id,
@@ -275,26 +279,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     rules=rules,
                     result=result,
                 )
-                queue.put({"type": "result", "deal": record.model_dump()})
+                emit_threadsafe({"type": "result", "deal": record.model_dump()})
             except Exception as exc:
                 logger.error("deal_stream_error", extra={"error_type": type(exc).__name__})
-                queue.put(
+                emit_threadsafe(
                     {
                         "type": "error",
                         "message": "Failed to evaluate buyer email. Check input bounds and retry.",
                     }
                 )
             finally:
-                queue.put(None)
+                emit_threadsafe(None)
 
         Thread(target=worker, daemon=True).start()
 
         async def event_generator() -> AsyncIterator[str]:
             while True:
-                try:
-                    event = queue.get(timeout=0.05)
-                except Empty:
-                    continue
+                event = await queue.get()
                 if event is None:
                     break
                 event_name = event.get("type", "stage")
@@ -320,6 +321,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         existing = store.get_deal(workspace_id, valid_id)
         if not existing:
             raise HTTPException(status_code=404, detail="Deal not found in this workspace.")
+        if existing.status != "awaiting_vp_approval":
+            raise HTTPException(
+                status_code=409,
+                detail="Deal is already finalized and not awaiting VP approval.",
+            )
 
         resumed = engine.resume_decision(
             deal_id=existing.deal_id,
@@ -373,14 +379,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         status: DealStatus | None = Query(default=None),
         workspace_id: str = Depends(_resolve_workspace),
     ) -> Response:
-        listing = store.list_deals(workspace_id, limit=100, offset=0, status=status)
-        content = export_deals_csv(listing.items)
+        max_rows = 1000
+        page_size = 100
+        collected: list[DealRecord] = []
+        offset = 0
+        total = 0
+        while offset < max_rows:
+            listing = store.list_deals(workspace_id, limit=page_size, offset=offset, status=status)
+            total = listing.total
+            if not listing.items:
+                break
+            collected.extend(listing.items)
+            offset += len(listing.items)
+            if offset >= total or len(listing.items) < page_size:
+                break
+        truncated = total > len(collected)
+        content = export_deals_csv(collected)
         return Response(
             content=content,
             media_type="text/csv; charset=utf-8",
             headers={
                 "Content-Disposition": 'attachment; filename="dealgraph-ledger.csv"',
                 "X-Content-Type-Options": "nosniff",
+                "X-Export-Truncated": "true" if truncated else "false",
+                "X-Export-Row-Count": str(len(collected)),
             },
         )
 

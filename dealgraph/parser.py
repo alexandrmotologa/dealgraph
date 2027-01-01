@@ -19,7 +19,9 @@ DISCOUNT_PATTERNS = (
 )
 
 NET_DAYS_RE = re.compile(r"(?i)\bnet[\s-]?(\d{1,3})\b")
-PAY_DAYS_RE = re.compile(r"(?i)(?:payment\s+terms?|payable\s+in|pay\s+within|in)\s+(\d{1,3})\s*days")
+PAY_DAYS_RE = re.compile(
+    r"(?i)(?:payment\s+terms?|payable\s+in|pay\s+within|due\s+in|invoices?\s+in)\s+(\d{1,3})\s*days"
+)
 UPFRONT_RE = re.compile(
     r"(?i)\b(?:100%\s+upfront|pay\s+upfront|annual\s+prepay(?:ment)?|prepaid\s+annually|paid\s+upfront|upfront\s+annual)\b"
 )

@@ -52,6 +52,8 @@ create table if not exists public.dealgraph_deals (
   approval_note text,
   reply_subject text,
   draft_reply text,
+  reply_source text not null default 'deterministic'
+    check (reply_source in ('deterministic', 'openai', 'anthropic')),
   profit_preserved_cents bigint not null default 0,
   trace_json jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now(),
