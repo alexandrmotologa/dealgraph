@@ -231,6 +231,7 @@ export default function LedgerPage() {
                         >
                           <Printer size={14} />
                           Memo
+                          <span className="sr-only"> for {item.client_name}</span>
                         </button>
                         <button
                           type="button"

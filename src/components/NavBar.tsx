@@ -39,14 +39,17 @@ export function NavBar() {
                 key={href}
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={`dg-control-nowrap inline-flex items-center gap-1.5 rounded-md px-2.5 py-2 text-xs font-medium transition-colors sm:px-3 sm:text-sm ${
+                className={`dg-control-nowrap inline-flex items-center gap-1.5 rounded-md px-2 py-2 text-xs font-medium transition-colors sm:px-3 sm:text-sm ${
                   active
                     ? "bg-[#1c2e4a] text-white"
                     : "text-[#cbd5e1] hover:bg-[#132238] hover:text-white"
                 }`}
               >
                 <Icon size={16} weight={active ? "fill" : "regular"} className="shrink-0" />
-                <span>{label}</span>
+                <span className="hidden sm:inline">{label}</span>
+                <span className="sm:hidden">
+                  {href === "/" ? "Desk" : href === "/rules" ? "Rules" : "Ledger"}
+                </span>
               </Link>
             );
           })}
