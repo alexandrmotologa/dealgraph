@@ -78,7 +78,7 @@ def build_deterministic_reply(
     alt_block = ""
     if alternatives:
         alt_lines = "\n".join(
-            f"- {o.label}: {o.give_summary} in exchange for {o.get_summary.lower()}."
+            f"- {o.label}: {o.give_summary} | Get: {o.get_summary}."
             for o in alternatives[:2]
         )
         alt_block = f"\n\nAlternative structures if preferred:\n{alt_lines}"

@@ -1,8 +1,34 @@
-# dealgraph
+<p align="center">
+  <img src="docs/images/logo.png?raw=true" alt="dealgraph Logo" width="130" style="border-radius: 24px;" />
+</p>
+
+<h1 align="center">dealgraph</h1>
+
+<p align="center">
+  <a href="https://dealgraph-mu.vercel.app"><img src="https://img.shields.io/badge/Live%20Demo-dealgraph--mu.vercel.app-0B1628?style=flat-square" alt="Live Demo" /></a>
+  <img src="https://img.shields.io/badge/Python-3.12%2B-3776AB?style=flat-square" alt="Python 3.12+" />
+  <img src="https://img.shields.io/badge/Next.js-15-000000?style=flat-square" alt="Next.js 15" />
+  <img src="https://img.shields.io/badge/LangGraph-HITL%20Gate-047857?style=flat-square" alt="LangGraph HITL Gate" />
+  <img src="https://img.shields.io/badge/License-MIT-B45309?style=flat-square" alt="MIT License" />
+</p>
 
 B2B deal-desk copilot and Give-Get negotiation matrix powered by Python 3.12, FastAPI, LangGraph, PostgreSQL (with SQLite WAL fallback), and Next.js.
 
 `dealgraph` parses buyer pushback emails requesting discounts, Net-90 payment terms, scope additions, or custom SLAs. It computes exact integer-cent gross margin and working-capital financing costs, builds three reciprocal Give-Get counter-offers, pauses at a human-in-the-loop (HITL) VP approval gate when a deal breaches policy floors, and drafts both a diplomatic reply email and a printable A4 approval memo.
+
+<p align="center">
+  <img src="docs/images/dealgraph_demo.gif" alt="dealgraph end-to-end demo" width="900" />
+</p>
+
+## Live Screenshots
+
+| Margin Waterfall & Give-Get Matrix | Approved Reply & A4 Memo |
+| --- | --- |
+| ![Margin Waterfall and Give-Get Matrix](docs/images/dealgraph_waterfall_gate.png) | ![Approved Diplomatic Reply](docs/images/dealgraph_approved_reply.png) |
+
+| Playbook Policy Floors & Rules | Approved Deals Ledger |
+| --- | --- |
+| ![Playbook Policy Rules](docs/images/dealgraph_rules_desktop.png) | ![Approved Deals Ledger](docs/images/dealgraph_ledger_desktop.png) |
 
 ## Key Features
 
