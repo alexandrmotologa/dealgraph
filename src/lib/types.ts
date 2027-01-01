@@ -149,6 +149,7 @@ export interface DealListResponse {
   limit: number;
   offset: number;
   total_profit_preserved_cents: number;
+  profit_preserved_by_currency?: Record<string, number>;
   counts_by_status: Record<string, number>;
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, FilePdf, Printer } from "@phosphor-icons/react";
+import { Check, Copy, FileText, Printer } from "@phosphor-icons/react";
 import type { DealRecord } from "@/lib/types";
 
 interface Props {
@@ -52,7 +52,7 @@ export function ReplyComposer({ deal }: Props) {
             href={`/api/deals/${encodeURIComponent(deal.deal_id)}/memo`}
             className="dg-btn-secondary no-underline"
           >
-            <FilePdf size={15} />
+            <FileText size={15} />
             Download MD
           </a>
         </div>

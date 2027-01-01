@@ -12,7 +12,7 @@ import {
   statusLabel,
   statusToneClass,
 } from "@/lib/format";
-import type { DealListResponse, DealRecord, DealStatus } from "@/lib/types";
+import type { Currency, DealListResponse, DealRecord, DealStatus } from "@/lib/types";
 
 const STATUS_FILTERS: Array<{ value: DealStatus | ""; label: string }> = [
   { value: "", label: "All Deals" },
@@ -91,9 +91,18 @@ export default function LedgerPage() {
             </div>
           </div>
           <div className="dg-card px-4 py-3.5">
-            <div className="text-xs font-medium text-[#475569]">Profit Preserved (Ledger Total)</div>
-            <div className="mt-1 font-mono text-xl font-semibold text-[#047857] dg-tabular">
-              {data ? formatMoney(data.total_profit_preserved_cents, "EUR") : "EUR 0.00"}
+            <div className="text-xs font-medium text-[#475569]">Profit Preserved (by Currency)</div>
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 font-mono text-lg font-semibold text-[#047857] dg-tabular">
+              {(() => {
+                const map = data?.profit_preserved_by_currency;
+                const entries = map ? Object.entries(map).filter(([, v]) => v !== 0) : [];
+                if (entries.length === 0) {
+                  return <span>EUR 0.00</span>;
+                }
+                return entries.map(([cur, cents]) => (
+                  <span key={cur}>{formatMoney(cents, cur as Currency)}</span>
+                ));
+              })()}
             </div>
           </div>
           <div className="dg-card px-4 py-3.5">
