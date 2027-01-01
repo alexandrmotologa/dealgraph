@@ -1,0 +1,15 @@
+docs/
+tests/
+.venv/
+.github/
+.pytest_cache/
+.ruff_cache/
+tmp/
+.qa/
+playwright-report/
+test-results/
+*.db
+*.db-wal
+*.db-shm
+*.log
+MASTER_PLAN.md
